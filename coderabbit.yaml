@@ -1,0 +1,121 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review setup for CYBER LOADER.
+# Install the CodeRabbit GitHub App on this repo, then merge this file.
+language: en-US
+
+reviews:
+  profile: assertive
+  request_changes_workflow: true
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  review_status: true
+  poem: false
+  sequence_diagrams: false
+  enable_prompt_for_ai_agents: true
+  assess_linked_issues: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: true
+    auto_incremental_review: true
+    ignore_usernames:
+      - dependabot[bot]
+      - renovate[bot]
+      - coderabbitai[bot]
+
+  # Only review real source and config. Skip build output, media, backups and bundles.
+  path_filters:
+    - "!node_modules/**"
+    - "!dist/**"
+    - "!dist-clone/**"
+    - "!deploy-*/**"
+    - "!pages-deploy/**"
+    - "!showcase/**"
+    - "!scratchpad/**"
+    - "!**/.wrangler/**"
+    - "!**/.wrangler-dry/**"
+    - "!**/*.zip"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.jpeg"
+    - "!**/*.mp4"
+    - "!**/*.mp3"
+    - "!**/*.wav"
+    - "!package-lock.json"
+    - "!**/*.min.js"
+    - "!**/*.map"
+    - "!**/.env"
+    - "!**/.env.*"
+    - "!**/.dev.vars"
+    - "!**/.dev.vars.*"
+
+  path_instructions:
+    - path: "worker/**"
+      instructions: |
+        Cloudflare Worker backend. This is the security boundary. Review with maximum care:
+        - Every /api/dev/* and /api/owner/* route must check the owner session server-side
+          (ownerSessionValid) before reading or returning data. Never trust a client body,
+          header, query param or cookie value for identity or role.
+        - All D1 queries must use prepared statements with bind(). Flag any SQL string
+          concatenation or interpolation, even in dynamic ORDER BY / LIMIT clauses.
+        - Google OAuth / OpenID Connect: verify the ID token signature against Google JWKS,
+          check iss, aud, exp, iat and nonce on the server. Compare the verified email with
+          the private OWNER_EMAIL / OWNER_EMAILS secret. Never log tokens, emails or secrets.
+        - Cookies that hold sessions (cl_dev, cl_google_oauth) must be HttpOnly, SameSite=Lax
+          or stricter, Secure on https, and rotated on login to prevent session fixation.
+        - State-changing owner routes must check the Origin header (CSRF). Flag missing checks.
+        - Responses with private data must set cache-control: no-store.
+        - Do not allow open redirects, path traversal, SSRF (fetch to user-controlled URLs)
+          or error responses that leak secrets or stack traces.
+        - Keep rate limits on auth, magic link and token endpoints.
+    - path: "worker/scanner.js"
+      instructions: |
+        Lua static analyzer and sandbox. Check for ReDoS, unbounded loops or input size
+        limits, prototype pollution, and that untrusted Lua input cannot escape the sandbox
+        or reach the network/filesystem. Do not flag the intentional analyzer patterns.
+    - path: "src/**"
+      instructions: |
+        Front-end JavaScript. Treat all data as untrusted.
+        - Any innerHTML / insertAdjacentHTML must use the escapeHtml helper on dynamic values.
+          Flag unescaped interpolation (XSS).
+        - Never call owner APIs based on client-side permission flags alone; the server
+          must enforce authorization. Never store secrets, tokens or private keys in the
+          front end or localStorage.
+        - Keep fetch calls same-origin; flag new external requests (CSP and SSRF risk).
+        - Do not print API keys, tokens or emails to the console or the DOM.
+    - path: "index.html"
+      instructions: |
+        Check for inline event handlers and inline scripts that break CSP, unsafe
+        target="_blank" without rel="noopener", and form actions that send data to another origin.
+    - path: "schema.sql"
+      instructions: |
+        D1 schema. Check indexes on lookup columns (sessions.id, owner_magic_links.token_hash),
+        NOT NULL and unique constraints, and that secret/token columns store hashes, not plain text.
+    - path: "wrangler.toml"
+      instructions: |
+        Worker config. Never put secret values here; secrets belong in Worker secrets.
+        Check bindings, routes and asset settings. Flag any public exposure of admin routes.
+    - path: "scripts/**"
+      instructions: |
+        Build and security scripts. Check for shell injection, unsafe file paths and
+        accidental printing of env values or secrets.
+    - path: "tests/**"
+      instructions: |
+        Security regression tests. Check that tests assert real behavior (status codes,
+        auth rejection, CSRF, SQLi/XSS resistance) and do not weaken assertions.
+
+  tools:
+    gitleaks:
+      enabled: true
+    trufflehog:
+      enabled: true
+    semgrep:
+      enabled: true
+    checkov:
+      enabled: true
+    yamllint:
+      enabled: true
+
+chat:
+  auto_reply: true
+  art: false
